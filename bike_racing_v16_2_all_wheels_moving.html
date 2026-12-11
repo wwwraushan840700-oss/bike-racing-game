@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>3D Bike Racing V16 - Dashboard & Rear View</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07111d;font-family:Arial;touch-action:none}
+#game{position:fixed;inset:0}
+canvas{display:block}
+#hud{position:fixed;top:12px;left:10px;right:10px;display:flex;justify-content:space-between;gap:5px;color:white;pointer-events:none}
+.pill{background:#071521dd;border:1px solid #ffffff40;border-radius:10px;padding:8px;font-size:12px;font-weight:bold}
+#nitroWrap{position:fixed;top:58px;left:12px;width:130px;height:11px;border:1px solid white;border-radius:9px;background:#101b2b;overflow:hidden}
+#nitro{height:100%;width:100%;background:linear-gradient(90deg,#00d9ff,#4b7bff)}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#02091499;color:white;z-index:5}
+.card{width:min(88vw,390px);padding:25px 20px;text-align:center;border:1px solid #ffffff55;border-radius:22px;background:linear-gradient(145deg,#102b40ee,#07111dee)}
+h1{margin:0 0 10px;font-size:29px}
+p{color:#d4e5f2;line-height:1.5}
+button{border:0;border-radius:12px;padding:12px 15px;margin:4px;background:linear-gradient(135deg,#08a7d9,#2455d9);color:white;font-size:15px;font-weight:bold}
+#controls{position:fixed;bottom:15px;left:0;right:0;display:flex;justify-content:space-around;align-items:center;padding:0 7px;gap:4px;pointer-events:none}
+.ctrl{pointer-events:auto;width:17vw;max-width:68px;height:62px;opacity:.9;background:#0b233bcc;border:1px solid #ffffff66;font-size:20px;padding:6px 2px;margin:0}
+#boost{width:19vw;max-width:78px;background:#087e9dcc;font-size:12px}
+#brake{background:linear-gradient(135deg,#d84b35,#8d1d27);font-size:12px}
+#gas{background:linear-gradient(135deg,#18a85b,#08713c);font-size:12px}
+#hint{position:fixed;bottom:88px;left:0;right:0;text-align:center;color:#ffffffb5;font-size:11px;pointer-events:none}
+#topButtons{position:fixed;right:8px;top:57px;display:flex;gap:2px}
+#topButtons button{padding:8px 7px;font-size:11px;margin:1px}
+#cameraMode{background:linear-gradient(135deg,#7545c7,#39247e)}
+#dashboard{position:fixed;bottom:88px;left:50%;transform:translateX(-50%);min-width:190px;padding:7px 14px;border:1px solid #8da9bf99;border-radius:14px;background:linear-gradient(145deg,#081827ed,#142b3bed);box-shadow:0 5px 18px #0008;color:#e8f7ff;text-align:center;pointer-events:none}
+#dashSpeed{font-size:25px;line-height:1.05;font-weight:900;font-variant-numeric:tabular-nums;color:#65e6ff}
+#dashMeta{display:flex;justify-content:center;gap:15px;margin-top:4px;font-size:10px;font-weight:bold;color:#d3e3ef}
+#dashRpm{height:5px;margin-top:6px;border-radius:5px;background:#263b4c;overflow:hidden}
+#dashRpmFill{height:100%;width:0%;background:linear-gradient(90deg,#19d18a,#e8d34a,#ff654d);border-radius:5px}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="pill">SCORE <span id="score">0</span></div>
+ <div class="pill">COINS <span id="coins">0</span></div>
+ <div class="pill">BEST <span id="best">0</span></div>
+ <div class="pill">LEVEL <span id="level">1</span></div>
+ <div class="pill">SPEED <span id="speed">0</span> KM/H</div>
+</div>
+<div id="nitroWrap"><div id="nitro"></div></div>
+<div id="dashboard">
+ <div id="dashSpeed">0 <span style="font-size:10px">KM/H</span></div>
+ <div id="dashMeta"><span id="dashGear">GEAR N</span><span id="dashRpmText">RPM 0</span></div>
+ <div id="dashRpm"><div id="dashRpmFill"></div></div>
+</div>
+<div id="topButtons">
+ <button id="cameraMode">📷 THIRD</button><button id="weather">☀️ DAY</button><button id="horn">📣</button>
+ <button id="pause">Ⅱ</button><button id="sound">🔊</button><button id="full">⛶</button>
+</div>
+<div id="hint">V16 DIGITAL DASHBOARD • SPINNING WHEELS • CAMERA MODES</div>
+<div id="controls">
+ <button class="ctrl" id="left">◀</button>
+ <button class="ctrl" id="brake">BRAKE</button>
+ <button class="ctrl" id="boost">NITRO</button>
+ <button class="ctrl" id="gas">GAS</button>
+ <button class="ctrl" id="right">▶</button>
+</div>
+<div id="overlay"><div class="card">
+ <h1 id="heading">3D BIKE RACING V16.2</h1>
+ <p id="message">Collect golden coins, dodge traffic and beat your best score!</p>
+ <button id="start">START RACE</button>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.149.0/three.min.js"></script>
+<script>
+(function(){
+if(typeof THREE==="undefined"){
+ document.getElementById("message").textContent="Three.js load nahi hua. Internet ON karke page reload karo.";
+ return;
+}
+const root=document.getElementById("game");
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x5b91b8);
+scene.fog=new THREE.Fog(0x5b91b8,35,145);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,250);
+camera.position.set(0,5.2,10.5);camera.lookAt(0,1,-8);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.82;
+renderer.outputEncoding=THREE.sRGBEncoding;
+root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xc4dcf0,0x26351f,1.25));
+const fillLight=new THREE.DirectionalLight(0xffffff,.28);fillLight.position.set(8,7,-12);scene.add(fillLight);
+const sun=new THREE.DirectionalLight(0xffffff,1.55);
+sun.position.set(-7,15,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+function mat(c,r=.7,m=0){return new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});}
+const asphalt=mat(0x252c36),grass=mat(0x286b35),white=mat(0xe5e8df),black=mat(0x101317),chrome=mat(0xaeb9c2,.25,.8);
+const road=new THREE.Mesh(new THREE.BoxGeometry(12,.18,180),asphalt);
+road.position.set(0,-.12,-65);road.receiveShadow=true;scene.add(road);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(250,250),grass);
+ground.rotation.x=-Math.PI/2;ground.position.set(0,-.23,-65);scene.add(ground);
+// V12 road shoulders and subtle reflective asphalt layer
+const shoulderMat=mat(0x555e68,.9), wetSheenMat=new THREE.MeshStandardMaterial({color:0x536879,roughness:.42,metalness:.12,transparent:true,opacity:.08});
+for(const x of [-6.35,6.35]){const sh=new THREE.Mesh(new THREE.BoxGeometry(.7,.12,180),shoulderMat);sh.position.set(x,-.16,-65);sh.receiveShadow=true;scene.add(sh);}
+const roadSheen=new THREE.Mesh(new THREE.PlaneGeometry(11.7,178),wetSheenMat);roadSheen.rotation.x=-Math.PI/2;roadSheen.position.set(0,-.024,-65);scene.add(roadSheen);
+for(const x of [-6,6]){
+ const e=new THREE.Mesh(new THREE.BoxGeometry(.13,.025,180),white);
+ e.position.set(x,-.015,-65);scene.add(e);
+}
+const dashes=[];
+for(let z=10;z>-150;z-=10)for(const x of [-2,2]){
+ const d=new THREE.Mesh(new THREE.BoxGeometry(.12,.025,4),white);
+ d.position.set(x,-.012,z);scene.add(d);dashes.push(d);
+}
+function buildBike(color=0x087bff){
+ const g=new THREE.Group(),body=mat(color,.28,.35),seat=mat(0x171b21,.65),indicators=[],wheels=[];
+ for(const z of [-1.05,1]){
+  const wheelAssembly=new THREE.Group();
+  wheelAssembly.position.set(0,.62,z);
+  const tire=new THREE.Mesh(new THREE.TorusGeometry(.48,.13,12,28),black);
+  tire.rotation.y=Math.PI/2;wheelAssembly.add(tire);
+  const hub=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,.16,16),chrome);
+  hub.rotation.z=Math.PI/2;wheelAssembly.add(hub);
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(.31,.025,8,24),chrome);
+  rim.rotation.y=Math.PI/2;wheelAssembly.add(rim);
+  // Six visible spokes make wheel rotation easy to notice while riding.
+  for(let i=0;i<6;i++){
+   const spoke=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.62,6),chrome);
+   spoke.rotation.x=Math.PI/2;
+   spoke.rotation.z=i*Math.PI/3;
+   wheelAssembly.add(spoke);
+  }
+  g.add(wheelAssembly);wheels.push(wheelAssembly);
+ }
+ const frame=new THREE.Mesh(new THREE.BoxGeometry(.34,.32,1.5),chrome);
+ frame.position.set(0,.98,0);g.add(frame);
+ // Engine block, exhaust, brake discs and mirrors for richer bike detail
+ const engine=new THREE.Mesh(new THREE.BoxGeometry(.48,.42,.62),mat(0x59636d,.38,.72));engine.position.set(0,.91,.2);g.add(engine);
+ const exhaust=new THREE.Mesh(new THREE.CylinderGeometry(.105,.14,.95,12),mat(0x858e96,.24,.82));exhaust.rotation.x=Math.PI/2;exhaust.position.set(.28,.78,.82);g.add(exhaust);
+ for(const wz of [-1.05,1]){const disc=new THREE.Mesh(new THREE.TorusGeometry(.31,.025,8,24),mat(0xd5dce2,.25,.9));disc.position.set(0,.62,wz);disc.rotation.y=Math.PI/2;g.add(disc);}
+ for(const side of [-1,1]){const stem=new THREE.Mesh(new THREE.CylinderGeometry(.018,.025,.32,8),chrome);stem.position.set(side*.38,1.78,-.58);stem.rotation.z=side*.55;g.add(stem);const mirror=new THREE.Mesh(new THREE.SphereGeometry(.12,12,8),mat(0x202a34,.18,.65));mirror.scale.set(1,.65,.25);mirror.position.set(side*.48,1.92,-.61);g.add(mirror);}
+ const tank=new THREE.Mesh(new THREE.SphereGeometry(.48,20,14),body);
+ tank.scale.set(.72,.68,1.05);tank.position.set(0,1.35,-.08);g.add(tank);
+ const seatMesh=new THREE.Mesh(new THREE.BoxGeometry(.58,.18,.78),seat);
+ seatMesh.position.set(0,1.28,.65);g.add(seatMesh);
+ const fork=new THREE.Mesh(new THREE.CylinderGeometry(.055,.07,.9,12),chrome);
+ fork.position.set(0,.93,-.75);fork.rotation.x=-.22;g.add(fork);
+ const handle=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,1.05,12),chrome);
+ handle.rotation.z=Math.PI/2;handle.position.set(0,1.75,-.72);g.add(handle);
+ const frontLamp=new THREE.Mesh(new THREE.SphereGeometry(.17,16,12),new THREE.MeshBasicMaterial({color:0xfff1b0}));
+ frontLamp.position.set(0,1.5,-.98);g.add(frontLamp);
+ const rearLamp=new THREE.Mesh(new THREE.BoxGeometry(.28,.13,.08),new THREE.MeshBasicMaterial({color:0xff1717}));
+ rearLamp.position.set(0,1.32,1.17);g.add(rearLamp);
+ for(const side of [-1,1]){
+  const a=new THREE.Mesh(new THREE.SphereGeometry(.075,10,8),new THREE.MeshBasicMaterial({color:0xffa500}));
+  a.position.set(side*.35,1.35,-.92);a.visible=false;g.add(a);
+  const b=new THREE.Mesh(new THREE.SphereGeometry(.075,10,8),new THREE.MeshBasicMaterial({color:0xffa500}));
+  b.position.set(side*.25,1.32,1.2);b.visible=false;g.add(b);
+  indicators.push({side,front:a,rear:b});
+ }
+ const jacket=new THREE.Mesh(new THREE.CapsuleGeometry(.28,.65,5,10),mat(0x202a36));
+ jacket.position.set(0,1.95,.28);jacket.rotation.x=-.35;g.add(jacket);
+ const helmet=new THREE.Mesh(new THREE.SphereGeometry(.27,18,14),mat(0x151c26,.25,.25));
+ helmet.position.set(0,2.42,-.05);g.add(helmet);
+ const visor=new THREE.Mesh(new THREE.SphereGeometry(.18,14,10),mat(0x6eb5d1,.15,.4));
+ visor.scale.set(1,.55,.45);visor.position.set(0,2.43,-.27);g.add(visor);
+ g.userData.frontLamp=frontLamp;g.userData.rearLamp=rearLamp;g.userData.indicators=indicators;g.userData.wheels=wheels;g.userData.suspensionPhase=Math.random()*Math.PI*2;
+ g.userData.indicatorSide=0;g.userData.indicatorTimer=0;return g;
+}
+const player=buildBike();player.position.set(0,0,4);scene.add(player);
+const headlight=new THREE.SpotLight(0xfff2cf,0,55,Math.PI/5,.35,1.4);
+headlight.position.set(0,1.5,-1);headlight.target.position.set(0,0,-25);player.add(headlight);player.add(headlight.target);
+const tailLight=new THREE.PointLight(0xff0000,0,9);tailLight.position.set(0,1.3,1.2);player.add(tailLight);
+function tree(x,z){
+ const group=new THREE.Group();group.position.set(x,0,z);
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.13,.2,1.7,8),mat(0x68452b));
+ trunk.position.y=.85;group.add(trunk);
+ for(let i=0;i<3;i++){
+  const crown=new THREE.Mesh(new THREE.ConeGeometry(1-i*.13,1.7,9),mat(i===1?0x236a36:0x2d8242));
+  crown.position.y=1.8+i*.55;group.add(crown);
+ }
+ scene.add(group);return group;
+}
+const trees=[];
+for(let z=8;z>-145;z-=9){trees.push(tree(-9.2,z+Math.random()*3));trees.push(tree(9.2,z+Math.random()*3));}
+// Reflective roadside markers add depth and improve night/rain visibility
+const roadsideMarkers=[];
+for(let z=7;z>-150;z-=12){for(const side of [-1,1]){const post=new THREE.Group();post.position.set(side*6.75,0,z);const pole=new THREE.Mesh(new THREE.BoxGeometry(.12,.8,.12),mat(0xd8dce0,.5));pole.position.y=.4;post.add(pole);const reflector=new THREE.Mesh(new THREE.BoxGeometry(.15,.2,.08),new THREE.MeshBasicMaterial({color:0xffd36b}));reflector.position.set(0,.62,0);post.add(reflector);scene.add(post);roadsideMarkers.push(post);}}
+function makeCar(color){
+ const g=new THREE.Group(),paint=mat(color,.28,.25),glass=mat(0x8db5c9,.2,.25);
+ const shell=new THREE.Mesh(new THREE.BoxGeometry(1.35,.75,2.35),paint);shell.position.y=.72;g.add(shell);
+ const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.08,.58,1.15),glass);cabin.position.set(0,1.28,-.05);g.add(cabin);
+ const wheels=[];
+ for(const x of [-.72,.72])for(const z of [-.78,.78]){
+  const wheelGroup=new THREE.Group();
+  wheelGroup.position.set(x,.42,z);
+  const w=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.16,16),black);
+  w.rotation.z=Math.PI/2;wheelGroup.add(w);
+  const rim=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.17,12),chrome);
+  rim.rotation.z=Math.PI/2;wheelGroup.add(rim);
+  g.add(wheelGroup);wheels.push(wheelGroup);
+ }
+ const front=new THREE.Mesh(new THREE.BoxGeometry(.9,.12,.06),new THREE.MeshBasicMaterial({color:0xfff1b5}));
+ front.position.set(0,.82,-1.2);g.add(front);
+ const rear=new THREE.Mesh(new THREE.BoxGeometry(.9,.14,.06),new THREE.MeshBasicMaterial({color:0xff1717}));
+ rear.position.set(0,.82,1.2);g.add(rear);
+ const indicators=[];
+ for(const side of [-1,1]){
+  const a=new THREE.Mesh(new THREE.SphereGeometry(.09,10,8),new THREE.MeshBasicMaterial({color:0xffa500}));
+  a.position.set(side*.65,.85,-1.22);a.visible=false;g.add(a);
+  const b=new THREE.Mesh(new THREE.SphereGeometry(.09,10,8),new THREE.MeshBasicMaterial({color:0xffa500}));
+  b.position.set(side*.65,.85,1.22);b.visible=false;g.add(b);indicators.push({side,front:a,rear:b});
+ }
+ g.userData.frontLamp=front;g.userData.rearLamp=rear;g.userData.indicators=indicators;g.userData.wheels=wheels;
+ g.userData.indicatorSide=0;g.userData.indicatorTimer=0;return g;
+}
+let weatherMode=0;const weatherNames=["☀️ DAY","🌙 NIGHT","🌧️ RAIN"];
+const WEATHER_DURATION=300;let weatherTimer=0;
+const rainCount=420,rainPositions=new Float32Array(rainCount*3);
+for(let i=0;i<rainCount;i++){
+ rainPositions[i*3]=(Math.random()-.5)*32;rainPositions[i*3+1]=Math.random()*18;rainPositions[i*3+2]=-Math.random()*125+12;
+}
+const rainGeometry=new THREE.BufferGeometry();
+rainGeometry.setAttribute("position",new THREE.BufferAttribute(rainPositions,3));
+const rain=new THREE.Points(rainGeometry,new THREE.PointsMaterial({color:0x9bbbd4,size:.10,transparent:true,opacity:.58}));
+rain.visible=false;scene.add(rain);
+const traffic=[],coins=[];
+function setVehicleLights(v,on){v.userData.frontLamp.visible=on;v.userData.rearLamp.visible=on;}
+function setWeather(){
+ const night=weatherMode===1,wet=weatherMode===2,on=night||wet;
+ scene.background=new THREE.Color(night?0x050a16:wet?0x394d60:0x5b91b8);
+ scene.fog.color.setHex(night?0x050a16:wet?0x394d60:0x5b91b8);
+ sun.intensity=night?.12:wet?.58:1.55;
+ headlight.intensity=on?8:0;tailLight.intensity=on?2.5:0;
+ player.userData.frontLamp.visible=on;player.userData.rearLamp.visible=on;
+ for(const v of traffic)setVehicleLights(v,on);
+ rain.visible=wet;roadSheen.material.opacity=wet?.20:(night?.07:.025);document.getElementById("weather").textContent=weatherNames[weatherMode];
+}
+function nextWeather(){weatherMode=(weatherMode+1)%3;weatherTimer=0;setWeather();}
+function spawnCoin(){
+ const c=new THREE.Mesh(new THREE.TorusGeometry(.38,.11,10,24),mat(0xffc928,.22,.75));
+ c.rotation.y=Math.PI/2;c.position.set([-3.5,0,3.5][Math.floor(Math.random()*3)],1.25,-115);
+ scene.add(c);coins.push(c);
+}
+function spawnTraffic(){
+ const lanes=laneX;
+ // Avoid creating a wall of traffic across all three lanes.
+ const safe=lanes.map((x,i)=>i).filter(i=>{
+  const laneClear=traffic.every(v=>Math.abs(v.position.x-lanes[i])>1.45||Math.abs(v.position.z+105)>30);
+  const wallClear=traffic.filter(v=>Math.abs(v.position.z+105)<25).length<2;
+  return laneClear&&wallClear;
+ });
+ if(!safe.length)return;
+ // Prefer a lane different from the player's current lane.
+ const playerLane=laneX.reduce((best,x,i)=>Math.abs(x-player.position.x)<Math.abs(laneX[best]-player.position.x)?i:best,0);
+ const alternatives=safe.filter(i=>i!==playerLane);
+ const pool=alternatives.length?alternatives:safe;
+ const index=pool[Math.floor(Math.random()*pool.length)];
+ const v=Math.random()<.65?makeCar([0xd83a3a,0xe58a24,0x3e8ed0,0xe2e5e8][Math.floor(Math.random()*4)]):buildBike(0xd94b36);
+ v.position.set(lanes[index],0,-105);
+ v.userData.speed=.68+Math.random()*.18;
+ v.userData.lane=index;
+ v.userData.targetLane=index;
+ v.userData.changeCooldown=2.2+Math.random()*2;
+ v.userData.aiState="cruise";
+ scene.add(v);traffic.push(v);setVehicleLights(v,weatherMode!==0);
+}
+function clearTraffic(){
+ for(const v of traffic)scene.remove(v);traffic.length=0;
+ for(const c of coins)scene.remove(c);coins.length=0;
+}
+let score=0,coinsCollected=0,level=1,nitro=100,game="menu",paused=false,boost=false,throttle=false,braking=false,currentSpeed=0,currentWorldSpeed=0,leanDirection=0,leanTimer=0;
+let spawnClock=0,coinClock=0,lane=1,soundOn=true,audioCtx=null,best=0;
+let engineOsc=null,engineGain=null,lastGear=0,gearCooldown=0;
+let previousBikeX=0,lateralVelocity=0,suspensionTravel=0,roadBumpClock=0;
+let cameraMode=1;
+const cameraNames=["FIRST","THIRD","CHASE"];
+try{best=Number(localStorage.getItem("bike3dBest")||0);}catch(e){}
+const laneX=[-3.15,0,3.15];
+const PLAYER_MIN_X=-3.65, PLAYER_MAX_X=3.65;
+function updateCamera(dt=0,speed=0){
+ const px=player.position.x, py=player.position.y;
+ let cx,cy,cz,tx,ty,tz;
+ if(cameraMode===0){
+  // First-person: close to the rider's helmet, looking far down the road.
+  cx=px;cy=py+2.35;cz=player.position.z+2.15;
+  tx=px*.35;ty=1.85;tz=-32;
+ }else if(cameraMode===2){
+  // Chase: lower, closer and slightly offset for a dynamic follow view.
+  cx=px*.72+Math.sin(performance.now()*.0015)*.22;
+  cy=py+3.35;cz=player.position.z+7.4;
+  tx=px*.32;ty=1.25;tz=-13;
+ }else{
+  // Third-person: the classic wide view with a clear view of the bike and traffic.
+  cx=px*.28;cy=py+5.2;cz=player.position.z+10.5;
+  tx=px*.18;ty=1;tz=-8;
+ }
+ const blend=dt>0?Math.min(1,dt*(cameraMode===0?8:4.2)):1;
+ camera.position.x=THREE.MathUtils.lerp(camera.position.x,cx,blend);
+ camera.position.y=THREE.MathUtils.lerp(camera.position.y,cy+Math.sin(performance.now()*.012)*.025*(speed/30),blend);
+ camera.position.z=THREE.MathUtils.lerp(camera.position.z,cz,blend);
+ camera.lookAt(tx,ty,tz);
+}
+function cycleCamera(){
+ cameraMode=(cameraMode+1)%3;
+ document.getElementById("cameraMode").textContent="📷 "+cameraNames[cameraMode];
+ updateCamera(0,currentWorldSpeed);
+}
+function updateHud(){
+ document.getElementById("score").textContent=score;document.getElementById("coins").textContent=coinsCollected;
+ document.getElementById("best").textContent=best;document.getElementById("level").textContent=level;
+ document.getElementById("speed").textContent=currentSpeed;
+ document.getElementById("nitro").style.width=nitro+"%";
+}
+function updateDashboard(speed){
+ const kmh=Math.round(speed*3.6);
+ const gear=kmh<5?"N":String(Math.min(6,Math.max(1,Math.ceil(kmh/24))));
+ const rpm=Math.min(9500,Math.round(850+speed*245));
+ document.getElementById("dashSpeed").innerHTML=kmh+' <span style="font-size:10px">KM/H</span>';
+ document.getElementById("dashGear").textContent="GEAR "+gear;
+ document.getElementById("dashRpmText").textContent="RPM "+rpm;
+ document.getElementById("dashRpmFill").style.width=(rpm/9500*100)+"%";
+}
+
+function tone(freq,duration,type="sine",volume=.08){
+ if(!soundOn)return;
+ try{
+  audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==="suspended")audioCtx.resume();
+  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(volume,audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+duration);
+  o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+duration);
+ }catch(e){}
+}
+function startEngineAudio(){
+ if(!soundOn)return;
+ try{
+  audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==="suspended")audioCtx.resume();
+  if(engineOsc)return;
+  engineOsc=audioCtx.createOscillator();engineGain=audioCtx.createGain();
+  engineOsc.type="sawtooth";engineOsc.frequency.value=55;
+  engineGain.gain.value=.0001;
+  const filter=audioCtx.createBiquadFilter();filter.type="lowpass";filter.frequency.value=420;
+  engineOsc.connect(filter);filter.connect(engineGain);engineGain.connect(audioCtx.destination);engineOsc.start();
+ }catch(e){}
+}
+function updateEngineAudio(speed){
+ if(!soundOn||!audioCtx||!engineOsc||!engineGain)return;
+ const now=audioCtx.currentTime;
+ engineOsc.frequency.setTargetAtTime(48+speed*2.15,now,.08);
+ engineGain.gain.setTargetAtTime(game==="play"&&!paused?.018:0.0001,now,.12);
+}
+function gearShift(speed){
+ const gear=Math.min(6,Math.max(0,Math.floor(speed/7)));
+ if(gear!==lastGear&&gearCooldown<=0&&speed>8){tone(gear>lastGear?760:430,.07,"square",.035);lastGear=gear;gearCooldown=.45;}
+}
+function start(){
+ currentSpeed=0;currentWorldSpeed=0;boost=false;throttle=false;braking=false;leanDirection=0;leanTimer=0;
+ clearTraffic();score=0;coinsCollected=0;coinClock=0;spawnClock=0;level=1;nitro=100;lane=1;weatherTimer=0;
+ player.position.x=0;game="play";paused=false;lastGear=0;gearCooldown=0;startEngineAudio();
+ document.getElementById("overlay").style.display="none";document.getElementById("pause").textContent="Ⅱ";
+ document.getElementById("heading").textContent="3D BIKE RACING V16.2";document.getElementById("start").textContent="START RACE";
+ updateHud();tone(500,.12);
+}
+function finish(){
+ currentSpeed=0;currentWorldSpeed=0;boost=false;throttle=false;braking=false;
+ tone(100,.55,"sawtooth",.15);game="over";best=Math.max(best,score);
+ try{localStorage.setItem("bike3dBest",best);}catch(e){}
+ updateHud();document.getElementById("overlay").style.display="flex";
+ document.getElementById("heading").textContent="CRASH!";
+ document.getElementById("message").textContent="Your score: "+score+" • Best: "+best;
+ document.getElementById("start").textContent="RACE AGAIN";
+}
+function steer(d){
+ if(game!=="play"||paused)return;
+ const old=lane;lane=Math.max(0,Math.min(2,lane+d));
+ if(old!==lane){player.userData.indicatorSide=d;player.userData.indicatorTimer=.9;leanDirection=d;leanTimer=.42;tone(280,.05);}
+}
+document.getElementById("start").addEventListener("click",()=>{
+ if(game==="play"&&paused){paused=false;document.getElementById("overlay").style.display="none";document.getElementById("pause").textContent="Ⅱ";}
+ else start();
+});
+document.getElementById("weather").addEventListener("click",nextWeather);
+document.getElementById("cameraMode").addEventListener("click",cycleCamera);
+document.getElementById("horn").addEventListener("click",()=>{tone(520,.18,"square",.12);setTimeout(()=>tone(390,.22,"square",.1),110);});
+document.getElementById("pause").addEventListener("click",()=>{
+ if(game!=="play")return;paused=!paused;document.getElementById("pause").textContent=paused?"▶":"Ⅱ";
+ if(paused){
+  document.getElementById("overlay").style.display="flex";document.getElementById("heading").textContent="PAUSED";
+  document.getElementById("message").textContent="Race is paused. Take a breath!";document.getElementById("start").textContent="RESUME";
+ }else document.getElementById("overlay").style.display="none";
+});
+document.getElementById("sound").addEventListener("click",()=>{
+ soundOn=!soundOn;document.getElementById("sound").textContent=soundOn?"🔊":"🔇";if(soundOn){tone(600,.1);startEngineAudio();}else if(engineGain&&audioCtx){engineGain.gain.setTargetAtTime(.0001,audioCtx.currentTime,.05);}
+});
+document.getElementById("full").addEventListener("click",()=>{
+ if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();
+});
+document.getElementById("left").addEventListener("pointerdown",e=>{e.preventDefault();steer(-1);});
+document.getElementById("right").addEventListener("pointerdown",e=>{e.preventDefault();steer(1);});
+function holdButton(id,setter){
+ const el=document.getElementById(id);
+ el.addEventListener("pointerdown",e=>{e.preventDefault();setter(true);el.setPointerCapture?.(e.pointerId);});
+ for(const ev of ["pointerup","pointercancel","pointerleave","lostpointercapture"])el.addEventListener(ev,()=>setter(false));
+}
+holdButton("boost",v=>boost=v);
+holdButton("gas",v=>throttle=v);
+holdButton("brake",v=>braking=v);
+addEventListener("keydown",e=>{
+ if(e.key==="ArrowLeft"||e.key==="a")steer(-1);
+ if(e.key==="ArrowRight"||e.key==="d")steer(1);
+ if(e.code==="Space")boost=true;
+ if(e.key==="ArrowUp"||e.key==="w")throttle=true;
+ if(e.key==="ArrowDown"||e.key==="s")braking=true;
+ if(e.key==="Escape"&&game==="play")document.getElementById("pause").click();
+});
+addEventListener("keyup",e=>{if(e.code==="Space")boost=false;if(e.key==="ArrowUp"||e.key==="w")throttle=false;if(e.key==="ArrowDown"||e.key==="s")braking=false;});
+addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);
+});
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ if(game==="play"&&!paused){
+  weatherTimer+=dt;if(weatherTimer>=WEATHER_DURATION)nextWeather();
+  const fast=boost&&nitro>0;
+  const cruiseTarget=23+level*1.2;
+  const targetSpeed=braking?Math.max(6,cruiseTarget*.32):(fast?36:(throttle?Math.min(34,cruiseTarget+9):cruiseTarget));
+  // Smooth engine response: gradual acceleration and stronger, controlled braking.
+  currentWorldSpeed=THREE.MathUtils.lerp(currentWorldSpeed,targetSpeed,Math.min(1,dt*(braking?4.8:1.65)));
+  // V14: wet asphalt reduces tire grip slightly; acceleration and braking load the suspension.
+  const grip=weatherMode===2?.76:(weatherMode===1?.88:1);
+  const previousX=player.position.x;
+  const speed=currentWorldSpeed;
+  currentSpeed=Math.round(speed*3.6);updateDashboard(speed);
+  // Spin both detailed wheel assemblies in proportion to forward speed.
+  const wheelSpin=speed*dt/.48;
+  for(const wheel of player.userData.wheels) wheel.rotation.x+=wheelSpin;
+  updateEngineAudio(speed);gearCooldown=Math.max(0,gearCooldown-dt);gearShift(speed);
+  // Brake lamp glows strongly while braking; normal rear lamp remains weather-controlled.
+  player.userData.rearLamp.material.color.setHex(braking?0xff2525:0xff1717);
+  tailLight.intensity=(weatherMode!==0? (braking?4.2:2.5): (braking?1.8:0));
+  if(fast&&!braking)nitro=Math.max(0,nitro-28*dt);else nitro=Math.min(100,nitro+7*dt);
+  player.position.x=THREE.MathUtils.lerp(player.position.x,laneX[lane],Math.min(1,dt*(7*grip)));
+  lateralVelocity=(player.position.x-previousX)/Math.max(dt,.001);
+  const lateralLoad=Math.min(1,Math.abs(lateralVelocity)/10);
+  const suspensionTarget=(braking?.075:(throttle?-.025:0))+Math.min(.055,speed/38*.055)+lateralLoad*.018;
+  suspensionTravel=THREE.MathUtils.lerp(suspensionTravel,suspensionTarget,Math.min(1,dt*8));
+  roadBumpClock+=dt*(2.4+speed*.13);
+  const roadBump=(Math.sin(roadBumpClock*1.7)+Math.sin(roadBumpClock*2.9)*.35)*.012;
+  player.position.y=suspensionTravel+roadBump;
+  player.userData.suspensionPhase+=dt*(5+speed*.35);
+  for(const wheel of player.userData.wheels)wheel.rotation.x+=speed*dt*1.55;
+  // Hard road-edge guard: the bike can never slide beyond the drivable area.
+  player.position.x=THREE.MathUtils.clamp(player.position.x,PLAYER_MIN_X,PLAYER_MAX_X);
+  leanTimer=Math.max(0,leanTimer-dt);
+  const leanTarget=THREE.MathUtils.clamp(-lateralVelocity*.035,-.38,.38)*grip+(leanTimer>0?leanDirection*.08*(leanTimer/.42):0);
+  player.rotation.z=THREE.MathUtils.lerp(player.rotation.z,leanTarget,Math.min(1,dt*9));
+  player.rotation.x=THREE.MathUtils.lerp(player.rotation.x,braking?.065:(throttle?-.045:0),Math.min(1,dt*4));
+  updateCamera(dt,speed);
+  const blink=Math.sin(performance.now()*.018)>0;
+  player.userData.indicatorTimer=Math.max(0,player.userData.indicatorTimer-dt);
+  for(const a of player.userData.indicators){
+   const active=player.userData.indicatorTimer>0&&a.side===player.userData.indicatorSide&&blink;
+   a.front.visible=active;a.rear.visible=active;
+  }
+  for(const d of dashes){d.position.z+=speed*dt;if(d.position.z>12)d.position.z-=160;}
+  for(const t of trees){t.position.z+=speed*dt*.8;if(t.position.z>15)t.position.z-=160;}
+  for(const m of roadsideMarkers){m.position.z+=speed*dt;if(m.position.z>14)m.position.z-=160;}
+  // Gentle camera vibration scales with speed for a more physical riding feel.
+  if(cameraMode!==0){
+   camera.position.y+=(braking?.025:0)+roadBump*.45;
+   camera.position.z+=Math.sin(performance.now()*.009)*.012*(speed/30);
+  }
+  if(weatherMode===2){
+   const p=rain.geometry.attributes.position.array;
+   for(let i=0;i<rainCount;i++){
+    p[i*3+1]-=speed*dt*.8;p[i*3+2]+=speed*dt*.6;
+    if(p[i*3+1]<0){p[i*3+1]=18;p[i*3+2]=-Math.random()*125;}
+   }
+   rain.geometry.attributes.position.needsUpdate=true;
+  }
+  spawnClock+=dt;
+  if(spawnClock>Math.max(1.9,2.6-level*.025)){spawnTraffic();spawnClock=0;}
+  /* V10 SMART TRAFFIC AI: safe lane checks and adaptive following */
+  for(let i=traffic.length-1;i>=0;i--){
+   const v=traffic[i];
+   const currentTarget=v.userData.targetLane;
+   const currentX=laneX[currentTarget];
+
+   // PLAYER SAFETY ZONE: nearby traffic must not swerve across the rider.
+   const playerGap=Math.abs(v.position.z-player.position.z);
+   const playerLaneNow=laneX.reduce((best,x,i)=>Math.abs(x-player.position.x)<Math.abs(laneX[best]-player.position.x)?i:best,0);
+   const inPlayerSafetyZone=playerGap<38;
+   // Cancel any lane change while close to the player. This prevents side-swipes
+   // from vehicles approaching from either side while the player rides straight.
+   if(inPlayerSafetyZone){
+    v.userData.lockedX=v.position.x;
+    v.userData.targetLane=v.userData.lane;
+   }else{
+    v.userData.lockedX=null;
+   }
+
+   // Find a slower vehicle directly ahead in the same lane.
+   let blocker=null,nearestGap=Infinity;
+   for(const other of traffic){
+    if(other===v)continue;
+    const sameLane=Math.abs(other.position.x-currentX)<1.35;
+    const gap=v.position.z-other.position.z;
+    if(sameLane&&gap>0&&gap<nearestGap){blocker=other;nearestGap=gap;}
+   }
+
+   v.userData.changeCooldown-=dt;
+   // Overtake only when blocked and the destination lane has enough room.
+   if(!inPlayerSafetyZone&&blocker&&nearestGap<19&&v.userData.changeCooldown<=0){
+    const choices=[0,1,2].filter(n=>n!==currentTarget);
+    choices.sort((a,b)=>Math.abs(laneX[a]-player.position.x)-Math.abs(laneX[b]-player.position.x));
+    let chosen=-1;
+    for(const candidate of choices){
+     const target=laneX[candidate];
+     const trafficClear=traffic.every(other=>other===v||
+      Math.abs(other.position.x-target)>1.45||Math.abs(other.position.z-v.position.z)>13);
+     const playerClear=Math.abs(target-player.position.x)>1.8||
+      Math.abs(v.position.z-player.position.z)>14;
+     if(trafficClear&&playerClear){chosen=candidate;break;}
+    }
+    if(chosen!==-1){
+     v.userData.targetLane=chosen;
+     v.userData.indicatorSide=Math.sign(laneX[chosen]-v.position.x);
+     v.userData.indicatorTimer=1.1;
+     v.userData.aiState="overtaking";
+    }
+    v.userData.changeCooldown=2.2+Math.random()*1.8;
+   }
+
+   // Smoothly move toward the selected lane.
+   const desiredX=laneX[v.userData.targetLane];
+   if(!inPlayerSafetyZone){
+    v.position.x=THREE.MathUtils.lerp(v.position.x,desiredX,Math.min(1,dt*1.35));
+    if(Math.abs(v.position.x-desiredX)<.12){
+     v.position.x=desiredX;
+     v.userData.lane=v.userData.targetLane;
+     v.userData.aiState="cruise";
+    }
+   }
+
+   // Adaptive speed: keep a minimum gap behind traffic in the same lane.
+   let relativeSpeed=speed*(1-v.userData.speed);
+   let leaderGap=Infinity;
+   for(const other of traffic){
+    if(other===v)continue;
+    if(Math.abs(other.position.x-v.position.x)<1.25&&other.position.z<v.position.z){
+     leaderGap=Math.min(leaderGap,v.position.z-other.position.z);
+    }
+   }
+   if(leaderGap<9){
+    relativeSpeed=Math.min(relativeSpeed,Math.max(-1.5,(leaderGap-6.5)*.8));
+   }
+   v.position.z+=relativeSpeed*dt;
+
+   // Rotate every traffic vehicle's wheels according to its own movement speed.
+   const trafficWheelSpin=speed*v.userData.speed*dt/.48;
+   if(v.userData.wheels){
+    for(const wheel of v.userData.wheels) wheel.rotation.x+=trafficWheelSpin;
+   }
+
+   // Final separation guard prevents traffic models from overlapping.
+   for(const other of traffic){
+    if(other===v)continue;
+    if(Math.abs(other.position.x-v.position.x)<1.15){
+     const gap=v.position.z-other.position.z;
+     if(gap>0&&gap<5.8)v.position.z=other.position.z+5.8;
+    }
+   }
+
+   v.userData.indicatorTimer=Math.max(0,v.userData.indicatorTimer-dt);
+   const vb=Math.sin(performance.now()*.018)>0;
+   for(const a of v.userData.indicators){
+    const active=v.userData.indicatorTimer>0&&
+     Math.sign(laneX[v.userData.targetLane]-v.position.x)===a.side&&vb;
+    a.front.visible=active;a.rear.visible=active;
+   }
+
+   if(v.position.z>12){scene.remove(v);traffic.splice(i,1);continue;}
+   // Tight physical hitbox: adjacent-lane traffic cannot cause a false crash.
+   if(Math.abs(v.position.z-player.position.z)<1.12&&
+      Math.abs(v.position.x-player.position.x)<.78){finish();break;}
+  }
+  coinClock+=dt;if(coinClock>1.6){spawnCoin();coinClock=0;}
+  for(let i=coins.length-1;i>=0;i--){
+   const c=coins[i];c.position.z+=speed*dt;c.rotation.z+=dt*2;
+   if(Math.abs(c.position.z-player.position.z)<1.5&&Math.abs(c.position.x-player.position.x)<1.2){
+    coinsCollected++;score+=50;tone(850,.12,"sine",.1);scene.remove(c);coins.splice(i,1);continue;
+   }
+   if(c.position.z>12){scene.remove(c);coins.splice(i,1);}
+  }
+  score+=Math.floor(speed*dt);level=Math.min(20,1+Math.floor(score/1000));updateHud();
+ }
+ if(game!=="play"||paused){currentSpeed=0;document.getElementById("speed").textContent="0";updateDashboard(0);updateEngineAudio(0);}
+ renderer.render(scene,camera);
+}
+setWeather();updateHud();updateDashboard(0);updateCamera(0,0);animate();
+})();
+</script>
+</body>
+</html>
